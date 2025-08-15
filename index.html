@@ -2,12 +2,12 @@
 <html>
 <head>
   <meta charset="UTF-8">
-  <title>Gamified Schedule Generator</title>
+  <title>Gamified Micro-Task Scheduler</title>
   <script src="https://cdn.tailwindcss.com"></script>
 </head>
 <body class="bg-gray-100 p-6 font-sans">
   <div class="max-w-5xl mx-auto bg-white p-6 rounded-lg shadow-lg">
-    <h1 class="text-3xl font-bold mb-6 text-center">🏆 Gamified Schedule Generator</h1>
+    <h1 class="text-3xl font-bold mb-6 text-center">🏆 Gamified Micro-Task Scheduler</h1>
 
     <!-- Unavailable Times -->
     <h2 class="text-xl font-semibold mt-4">Unavailable Times</h2>
@@ -20,15 +20,20 @@
     <button onclick="addUnavailableTime()" class="mt-2 px-3 py-1 bg-blue-500 text-white rounded">+ Add Time</button>
 
     <!-- Activities -->
-    <h2 class="text-xl font-semibold mt-6">Activities</h2>
+    <h2 class="text-xl font-semibold mt-6">Choose Activity Categories</h2>
     <div id="activities" class="space-y-2">
-      <div class="activity-row">
-        Name: <input type="text" class="activity-name border rounded p-1" value="Exercise">
-        Duration (mins): <input type="number" class="activity-duration border rounded p-1 w-20" value="60">
+      <div class="activity-row flex items-center gap-2">
+        Category:
+        <select class="activity-category border rounded p-1">
+          <option>Exercise</option>
+          <option>Learning</option>
+          <option>Social</option>
+          <option>Creativity</option>
+        </select>
         Times/week: <input type="number" class="activity-times border rounded p-1 w-20" value="3">
       </div>
     </div>
-    <button onclick="addActivity()" class="mt-2 px-3 py-1 bg-green-500 text-white rounded">+ Add Activity</button>
+    <button onclick="addActivity()" class="mt-2 px-3 py-1 bg-green-500 text-white rounded">+ Add Category</button>
 
     <!-- Actions -->
     <div class="mt-6 flex gap-4">
@@ -58,6 +63,32 @@
   </div>
 
   <script>
+    // Micro-tasks by category
+    const microTasks = {
+      "Exercise": [
+        { task: "Do 20 pushups", duration: 10 },
+        { task: "Do 100 squats", duration: 15 },
+        { task: "Stretch for 10 minutes", duration: 10 },
+        { task: "Take a 15-min walk", duration: 15 }
+      ],
+      "Learning": [
+        { task: "Read an article about AI", duration: 20 },
+        { task: "Complete a 5-min math lesson", duration: 5 },
+        { task: "Watch a 10-min science video", duration: 10 },
+        { task: "Learn 5 new vocabulary words", duration: 5 }
+      ],
+      "Social": [
+        { task: "Text a friend", duration: 5 },
+        { task: "Call a family member", duration: 10 },
+        { task: "Compliment a colleague", duration: 5 }
+      ],
+      "Creativity": [
+        { task: "Draw for 10 minutes", duration: 10 },
+        { task: "Write a 50-word story", duration: 10 },
+        { task: "Brainstorm 5 ideas", duration: 10 }
+      ]
+    };
+
     let previewEvents = [];
 
     function addUnavailableTime() {
@@ -69,10 +100,15 @@
 
     function addActivity() {
       const div = document.createElement("div");
-      div.classList.add("activity-row");
-      div.innerHTML = `Name: <input type="text" class="activity-name border rounded p-1">
-                       Duration (mins): <input type="number" class="activity-duration border rounded p-1 w-20">
-                       Times/week: <input type="number" class="activity-times border rounded p-1 w-20">`;
+      div.classList.add("activity-row", "flex", "items-center", "gap-2");
+      div.innerHTML = `Category:
+                       <select class="activity-category border rounded p-1">
+                         <option>Exercise</option>
+                         <option>Learning</option>
+                         <option>Social</option>
+                         <option>Creativity</option>
+                       </select>
+                       Times/week: <input type="number" class="activity-times border rounded p-1 w-20" value="3">`;
       document.getElementById("activities").appendChild(div);
     }
 
@@ -91,20 +127,22 @@
     }
 
     function getActivities() {
-      const names = document.querySelectorAll(".activity-name");
-      const durations = document.querySelectorAll(".activity-duration");
+      const categories = document.querySelectorAll(".activity-category");
       const times = document.querySelectorAll(".activity-times");
       let activities = [];
-      for (let i = 0; i < names.length; i++) {
-        if (names[i].value) {
-          activities.push({
-            name: names[i].value,
-            durationMinutes: parseInt(durations[i].value),
-            timesPerWeek: parseInt(times[i].value)
-          });
-        }
+      for (let i = 0; i < categories.length; i++) {
+        activities.push({
+          category: categories[i].value,
+          timesPerWeek: parseInt(times[i].value)
+        });
       }
       return activities;
+    }
+
+    function pickRandomTask(category) {
+      const tasks = microTasks[category];
+      const index = Math.floor(Math.random() * tasks.length);
+      return tasks[index];
     }
 
     function isAvailable(start, end, unavailableTimes) {
@@ -126,14 +164,20 @@
         const totalDays = 28; // 4 weeks
         while (addedCount < activity.timesPerWeek * 4 && day < totalDays) {
           let start = new Date(startDate.getTime() + day*86400000);
-          let end = new Date(start.getTime() + activity.durationMinutes*60000);
+          const taskObj = pickRandomTask(activity.category);
+          let end = new Date(start.getTime() + taskObj.duration*60000);
+
           if (isAvailable(start, end, unavailableTimes)) {
-            events.push({title: activity.name, start, end});
+            events.push({
+              title: `${activity.category}: ${taskObj.task}`,
+              start, end
+            });
             addedCount++;
           }
           day++;
         }
       });
+
       return events;
     }
 
@@ -145,12 +189,11 @@
       const tbody = document.querySelector("#preview-table tbody");
       tbody.innerHTML = "";
       previewEvents.forEach(ev => {
-        let row = `<tr>
+        tbody.innerHTML += `<tr>
           <td class="border border-gray-300 px-2 py-1">${ev.title}</td>
           <td class="border border-gray-300 px-2 py-1">${ev.start.toLocaleString()}</td>
           <td class="border border-gray-300 px-2 py-1">${ev.end.toLocaleString()}</td>
         </tr>`;
-        tbody.innerHTML += row;
       });
 
       updateGamificationStats();
@@ -191,6 +234,7 @@
       if(points >= 100) badges.push("💯 Century Club");
       if(plannedStreak >= 7) badges.push("🔥 1 Week Planned Streak");
       if(plannedStreak >= 14) badges.push("⚡ 2 Week Warrior");
+
       document.getElementById("badges").innerHTML = badges.length ? "Badges: " + badges.join(", ") : "No badges yet — keep going!";
     }
 
@@ -221,6 +265,7 @@
       a.click();
       URL.revokeObjectURL(url);
     }
+
   </script>
 </body>
 </html>
