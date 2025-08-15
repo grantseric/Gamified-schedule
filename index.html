@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <title>Gamified Schedule Generator</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-gray-100 p-6 font-sans">
+  <div class="max-w-5xl mx-auto bg-white p-6 rounded-lg shadow-lg">
+    <h1 class="text-3xl font-bold mb-6 text-center">🏆 Gamified Schedule Generator</h1>
+
+    <!-- Unavailable Times -->
+    <h2 class="text-xl font-semibold mt-4">Unavailable Times</h2>
+    <div id="unavailable-times" class="space-y-2">
+      <div>
+        Start: <input type="time" class="unavailable-start border rounded p-1" value="09:00">
+        End: <input type="time" class="unavailable-end border rounded p-1" value="17:00">
+      </div>
+    </div>
+    <button onclick="addUnavailableTime()" class="mt-2 px-3 py-1 bg-blue-500 text-white rounded">+ Add Time</button>
+
+    <!-- Activities -->
+    <h2 class="text-xl font-semibold mt-6">Activities</h2>
+    <div id="activities" class="space-y-2">
+      <div class="activity-row">
+        Name: <input type="text" class="activity-name border rounded p-1" value="Exercise">
+        Duration (mins): <input type="number" class="activity-duration border rounded p-1 w-20" value="60">
+        Times/week: <input type="number" class="activity-times border rounded p-1 w-20" value="3">
+      </div>
+    </div>
+    <button onclick="addActivity()" class="mt-2 px-3 py-1 bg-green-500 text-white rounded">+ Add Activity</button>
+
+    <!-- Actions -->
+    <div class="mt-6 flex gap-4">
+      <button onclick="previewSchedule()" class="px-4 py-2 bg-purple-500 text-white rounded">Preview Schedule</button>
+      <button onclick="downloadICS()" class="px-4 py-2 bg-indigo-500 text-white rounded">Download Calendar</button>
+    </div>
+
+    <!-- Schedule Preview -->
+    <h2 class="text-xl font-semibold mt-6">Schedule Preview</h2>
+    <table class="w-full mt-2 border-collapse border border-gray-300" id="preview-table">
+      <thead class="bg-gray-200">
+        <tr>
+          <th class="border border-gray-300 px-2 py-1">Activity</th>
+          <th class="border border-gray-300 px-2 py-1">Start</th>
+          <th class="border border-gray-300 px-2 py-1">End</th>
+        </tr>
+      </thead>
+      <tbody></tbody>
+    </table>
+
+    <!-- Gamification Stats -->
+    <h2 class="text-xl font-semibold mt-6">Gamification Stats</h2>
+    <div id="stats" class="bg-yellow-100 p-4 rounded mt-2">
+      Points: <span id="points">0</span> | Past Streak: <span id="past-streak">0</span> days | Planned Streak: <span id="planned-streak">0</span> days
+      <div id="badges" class="mt-2"></div>
+    </div>
+  </div>
+
+  <script>
+    let previewEvents = [];
+
+    function addUnavailableTime() {
+      const div = document.createElement("div");
+      div.innerHTML = `Start: <input type="time" class="unavailable-start border rounded p-1">
+                       End: <input type="time" class="unavailable-end border rounded p-1">`;
+      document.getElementById("unavailable-times").appendChild(div);
+    }
+
+    function addActivity() {
+      const div = document.createElement("div");
+      div.classList.add("activity-row");
+      div.innerHTML = `Name: <input type="text" class="activity-name border rounded p-1">
+                       Duration (mins): <input type="number" class="activity-duration border rounded p-1 w-20">
+                       Times/week: <input type="number" class="activity-times border rounded p-1 w-20">`;
+      document.getElementById("activities").appendChild(div);
+    }
+
+    function getUnavailableTimes() {
+      const starts = document.querySelectorAll(".unavailable-start");
+      const ends = document.querySelectorAll(".unavailable-end");
+      let times = [];
+      for (let i = 0; i < starts.length; i++) {
+        if (starts[i].value && ends[i].value) {
+          const [sh, sm] = starts[i].value.split(":").map(Number);
+          const [eh, em] = ends[i].value.split(":").map(Number);
+          times.push([sh, sm, eh, em]);
+        }
+      }
+      return times;
+    }
+
+    function getActivities() {
+      const names = document.querySelectorAll(".activity-name");
+      const durations = document.querySelectorAll(".activity-duration");
+      const times = document.querySelectorAll(".activity-times");
+      let activities = [];
+      for (let i = 0; i < names.length; i++) {
+        if (names[i].value) {
+          activities.push({
+            name: names[i].value,
+            durationMinutes: parseInt(durations[i].value),
+            timesPerWeek: parseInt(times[i].value)
+          });
+        }
+      }
+      return activities;
+    }
+
+    function isAvailable(start, end, unavailableTimes) {
+      return !unavailableTimes.some(([sh, sm, eh, em]) => {
+        let blockStart = new Date(start); blockStart.setHours(sh, sm, 0, 0);
+        let blockEnd = new Date(start); blockEnd.setHours(eh, em, 0, 0);
+        return start < blockEnd && end > blockStart;
+      });
+    }
+
+    function generateSchedule(activities, unavailableTimes) {
+      let events = [];
+      const startDate = new Date();
+      startDate.setHours(8,0,0,0);
+
+      activities.forEach(activity => {
+        let addedCount = 0;
+        let day = 0;
+        const totalDays = 28; // 4 weeks
+        while (addedCount < activity.timesPerWeek * 4 && day < totalDays) {
+          let start = new Date(startDate.getTime() + day*86400000);
+          let end = new Date(start.getTime() + activity.durationMinutes*60000);
+          if (isAvailable(start, end, unavailableTimes)) {
+            events.push({title: activity.name, start, end});
+            addedCount++;
+          }
+          day++;
+        }
+      });
+      return events;
+    }
+
+    function previewSchedule() {
+      const unavailableTimes = getUnavailableTimes();
+      const activities = getActivities();
+      previewEvents = generateSchedule(activities, unavailableTimes);
+
+      const tbody = document.querySelector("#preview-table tbody");
+      tbody.innerHTML = "";
+      previewEvents.forEach(ev => {
+        let row = `<tr>
+          <td class="border border-gray-300 px-2 py-1">${ev.title}</td>
+          <td class="border border-gray-300 px-2 py-1">${ev.start.toLocaleString()}</td>
+          <td class="border border-gray-300 px-2 py-1">${ev.end.toLocaleString()}</td>
+        </tr>`;
+        tbody.innerHTML += row;
+      });
+
+      updateGamificationStats();
+    }
+
+    function calculatePastStreak(events) {
+      let daysWithActivities = new Set(events.map(e=>e.start.toDateString()));
+      let today = new Date();
+      let streak = 0;
+      while(daysWithActivities.has(today.toDateString())){
+        streak++;
+        today.setDate(today.getDate()-1);
+      }
+      return streak;
+    }
+
+    function calculatePlannedStreak(events){
+      let daysWithActivities = new Set(events.map(e=>e.start.toDateString()));
+      let today = new Date();
+      let streak = 0;
+      while(daysWithActivities.has(today.toDateString())){
+        streak++;
+        today.setDate(today.getDate()+1);
+      }
+      return streak;
+    }
+
+    function updateGamificationStats() {
+      let pastStreak = calculatePastStreak(previewEvents);
+      let plannedStreak = calculatePlannedStreak(previewEvents);
+      let points = previewEvents.length*10 + plannedStreak*5;
+
+      document.getElementById("points").textContent = points;
+      document.getElementById("past-streak").textContent = pastStreak;
+      document.getElementById("planned-streak").textContent = plannedStreak;
+
+      let badges = [];
+      if(points >= 100) badges.push("💯 Century Club");
+      if(plannedStreak >= 7) badges.push("🔥 1 Week Planned Streak");
+      if(plannedStreak >= 14) badges.push("⚡ 2 Week Warrior");
+      document.getElementById("badges").innerHTML = badges.length ? "Badges: " + badges.join(", ") : "No badges yet — keep going!";
+    }
+
+    function formatDate(date){
+      return date.toISOString().replace(/[-:]/g,"").split(".")[0]+"Z";
+    }
+
+    function createICS(events){
+      let ics="BEGIN:VCALENDAR\nVERSION:2.0\nPRODID:-//Gamify Life//EN\n";
+      events.forEach(ev=>{
+        ics += `BEGIN:VEVENT\nSUMMARY:${ev.title}\nDTSTART:${formatDate(ev.start)}\nDTEND:${formatDate(ev.end)}\nEND:VEVENT\n`;
+      });
+      ics+="END:VCALENDAR";
+      return ics;
+    }
+
+    function downloadICS(){
+      if(previewEvents.length===0){
+        alert("Please preview the schedule first.");
+        return;
+      }
+      const ics = createICS(previewEvents);
+      const blob = new Blob([ics],{type:"text/calendar"});
+      const url = URL.createObjectURL(blob);
+      const a=document.createElement("a");
+      a.href=url;
+      a.download="gamified_schedule.ics";
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+  </script>
+</body>
+</html>
